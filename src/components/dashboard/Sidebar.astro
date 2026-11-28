@@ -1,7 +1,6 @@
 ---
 import { 
   LayoutGrid, 
-  UserCog,
   Building2, 
   Users, 
   FileText, 
@@ -17,7 +16,6 @@ import {
   PanelLeftOpen,
   ExternalLink,
   Sparkles,
-  KeyRound,
   PhoneCall,
   DoorOpen
 } from '@lucide/astro';
@@ -68,7 +66,6 @@ const navItems = [
   { name: 'Tenants', href: '/tenants', icon: Users, active: currentPath === '/tenants' },
   { name: 'Notices to vacate', href: '/notices', icon: DoorOpen, active: currentPath === '/notices', badge: pendingNoticesCount ? pendingNoticesCount.toString() : undefined, badgeType: 'alert' },
   { name: 'Enquiries & leads', href: '/enquiries', icon: PhoneCall, active: currentPath === '/enquiries' },
-  { name: 'Reset tenant PIN', href: '/reset-password', icon: KeyRound, active: currentPath === '/reset-password' },
   ...(FEATURES.leases ? [{ name: 'Leases', href: '/leases', icon: FileText, active: currentPath === '/leases' }] : []),
   { name: 'Monthly bills', href: '/bills', icon: ReceiptText, active: currentPath === '/bills' },
   { name: 'Payments & receipts', href: '/payments', icon: CreditCard, active: currentPath === '/payments', badge: pendingClaimsCount ? pendingClaimsCount.toString() : undefined, badgeType: 'alert' },
@@ -76,7 +73,6 @@ const navItems = [
   { name: 'Maintenance', href: '/maintenance', icon: Wrench, active: currentPath === '/maintenance', badge: openRepairsCount ? openRepairsCount.toString() : undefined, badgeType: 'neutral' },
   { name: 'Messages', href: '/messages', icon: MessageSquare, active: currentPath === '/messages', badge: unreadThreadCount ? unreadThreadCount.toString() : undefined, badgeType: 'neutral' },
   { name: 'Reports', href: '/reports', icon: BarChart2, active: currentPath === '/reports' },
-  { name: 'Users', href: '/users', icon: UserCog, active: currentPath === '/users' },
   { name: 'Settings', href: '/settings', icon: Settings, active: currentPath === '/settings' },
 ];
 function darkenColor(hexColor: string, factor = 0.2): string {
