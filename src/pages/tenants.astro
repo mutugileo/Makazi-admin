@@ -193,7 +193,7 @@ const searchText = (parts: string[]) => parts.join(' ').toLowerCase();
                     data-phone={t.tenant.phone}
                     data-email={t.tenant.email}
                     data-rent={t.tenancy.rent}
-                    data-deposit={t.depositHeld}
+                    data-deposit={t.tenancy.deposit ?? 0}
                     data-move-in={t.tenancy.moveIn}
                     data-move-in-rent={t.tenancy.moveInRent ?? t.tenancy.rent}
                     data-lease-end={t.tenancy.leaseEnd}
@@ -216,7 +216,7 @@ const searchText = (parts: string[]) => parts.join(' ').toLowerCase();
                     data-name={t.tenant.name}
                     data-unit={t.unitLabel}
                     data-balance={t.balance}
-                    data-deposit={t.depositHeld}
+                    data-deposit={t.tenancy.deposit ?? 0}
                     data-water-rate={t.property.waterRate}
                     data-last-reading={lastReading(t.unit.id).value}
                   >

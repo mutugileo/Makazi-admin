@@ -21,6 +21,9 @@ const isRealDate = (v: unknown): v is string =>
 export const POST: APIRoute = async ({ request, locals, cookies }) => {
   const user = locals.user;
   if (!user) return json({ error: 'Unauthorized' }, 401);
+  if (user.role !== 'owner' && user.role !== 'manager') {
+    return json({ error: 'Only owners and managers can edit tenant details.' }, 403);
+  }
 
   const supabase = makeSupabaseClient(cookies);
   if (!supabase) return json({ error: 'Database not configured' }, 500);
@@ -50,9 +53,6 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       return json({ error: 'Deposit must be 0 or more.' }, 400);
     }
     const moveInRentKes = moveInRent === '' || moveInRent == null ? NaN : Math.round(Number(moveInRent));
-    if (!(moveInRentKes >= 0 && moveInRentKes <= rentKes * 2)) {
-      return json({ error: 'Move-in rent must be from 0 up to twice the monthly rent.' }, 400);
-    }
     if (moveIn && !isRealDate(moveIn)) return json({ error: 'Move-in must be a valid date.' }, 400);
     if (leaseEnd && !isRealDate(leaseEnd)) return json({ error: 'Lease end must be a valid date.' }, 400);
     if (moveIn && leaseEnd && leaseEnd < moveIn) {
@@ -62,7 +62,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     // Verify tenant and tenancy belong to this company
     const { data: currentTenancy, error: tenancySearchErr } = await supabase
       .from('tenancies')
-      .select('id, tenant_id, rent, deposit, move_in, opening_balance_month, companies(settings)')
+      .select('id, tenant_id, rent, deposit, move_in, move_in_rent, lease_start, lease_end, opening_balance_month, companies(settings)')
       .eq('company_id', companyId)
       .eq('id', tenancyId)
       .maybeSingle();
@@ -75,23 +75,35 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
       return json({ error: 'That tenant does not belong to this tenancy. Reload the page and try again.' }, 400);
     }
 
+    const effectiveStart = (moveIn || currentTenancy.lease_start || currentTenancy.move_in) as string | null;
+    if (leaseEnd && effectiveStart && leaseEnd < effectiveStart) {
+      return json({ error: 'Lease end must be on or after the lease start date.' }, 400);
+    }
+
     // One rent figure prices every bill of the tenancy (there is no rent
     // history yet), so changing rent, deposit or move-in once earlier cycles
     // are billed would silently rewrite them. Corrections are allowed only
     // while the current cycle is the first one billed, under the old move-in
     // date and under the new one.
+    const currentDeposit = currentTenancy.deposit ?? 0;
+    const currentMoveInRent = currentTenancy.move_in_rent ?? currentTenancy.rent;
     const moneyChanged =
       rentKes !== currentTenancy.rent ||
-      (depositKes !== undefined && depositKes !== currentTenancy.deposit) ||
+      (depositKes !== undefined && depositKes !== currentDeposit) ||
+      (!Number.isNaN(moveInRentKes) && moveInRentKes !== currentMoveInRent) ||
       (Boolean(moveIn) && moveIn !== currentTenancy.move_in);
     if (moneyChanged) {
+      if (!Number.isNaN(moveInRentKes) && !(moveInRentKes >= 0 && moveInRentKes <= rentKes * 2)) {
+        return json({ error: 'Move-in rent must be from 0 up to twice the monthly rent.' }, 400);
+      }
       const companySettings = (currentTenancy as { companies?: { settings?: { ledgerStartMonth?: string } } }).companies?.settings;
       const companyStart = companySettings?.ledgerStartMonth ?? '0000-00';
       const own = currentTenancy.opening_balance_month as string | null;
       const firstBilledFor = (moveInDate: string) => [companyStart, own ?? '', cycleOf(moveInDate)].sort().pop()!;
       const currentCycle = cycleOf(new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10));
       const earlierBilled =
-        firstBilledFor(currentTenancy.move_in as string) < currentCycle || (Boolean(moveIn) && firstBilledFor(moveIn) < currentCycle);
+        (currentTenancy.move_in ? firstBilledFor(currentTenancy.move_in as string) < currentCycle : false) ||
+        (Boolean(moveIn) && firstBilledFor(moveIn) < currentCycle);
       if (earlierBilled) {
         return json({
           error: 'Rent, deposit and move-in date can\'t be changed once earlier months are billed: it would rewrite those bills. Name, phone, email and lease end can still be edited.',
@@ -193,12 +205,17 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
 
     // 3. Update tenancy financial & lease details
     const tenancyUpdates: Record<string, unknown> = {
-      rent: rentKes,
-      move_in_rent: moveInRentKes,
+      lease_end: leaseEnd ? leaseEnd : null,
     };
-    if (depositKes !== undefined) tenancyUpdates.deposit = depositKes;
-    if (moveIn) tenancyUpdates.move_in = moveIn;
-    if (leaseEnd) tenancyUpdates.lease_end = leaseEnd;
+    if (moneyChanged) {
+      tenancyUpdates.rent = rentKes;
+      if (!Number.isNaN(moveInRentKes)) tenancyUpdates.move_in_rent = moveInRentKes;
+      if (depositKes !== undefined) tenancyUpdates.deposit = depositKes;
+      if (moveIn) {
+        tenancyUpdates.move_in = moveIn;
+        tenancyUpdates.lease_start = moveIn;
+      }
+    }
 
     const { error: tenancyUpdateErr } = await supabase
       .from('tenancies')

@@ -137,6 +137,29 @@ const labelClass = 'block text-xs font-semibold uppercase tracking-wider text-[#
       if (e.target === modal) closeModal();
     });
 
+    // Delegated click handler so Edit buttons always work across pagination/filtering
+    document.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest<HTMLButtonElement>('.edit-tenant-btn');
+      if (!btn) return;
+      const setVal = (id: string, val: string | undefined) => {
+        const el = document.getElementById(id) as HTMLInputElement | null;
+        if (el) el.value = val ?? '';
+      };
+      setVal('edit-tenancy-id', btn.dataset.tenancy);
+      setVal('edit-tenant-id', btn.dataset.tenantId);
+      setVal('edit-tenant-name', btn.dataset.name);
+      setVal('edit-tenant-phone', btn.dataset.phone);
+      setVal('edit-tenant-email', btn.dataset.email);
+      setVal('edit-tenant-rent', btn.dataset.rent);
+      setVal('edit-tenant-deposit', btn.dataset.deposit);
+      setVal('edit-tenant-move-in', btn.dataset.moveIn);
+      setVal('edit-tenant-move-in-rent', btn.dataset.moveInRent);
+      setVal('edit-tenant-lease-end', btn.dataset.leaseEnd);
+      if (errorText) errorText.classList.add('hidden');
+      window.makaziUi?.showModal('edit-tenant-modal');
+    });
+
     // Form submit
     form?.addEventListener('submit', async (e) => {
       e.preventDefault();
