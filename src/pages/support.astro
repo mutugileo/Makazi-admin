@@ -1,0 +1,529 @@
+---
+import DashboardLayout from '../layouts/DashboardLayout.astro';
+import { makeSupabaseClient } from '../lib/supabase';
+import {
+  SUPPORT_TICKET_CATEGORIES,
+  SUPPORT_TICKET_PRIORITIES,
+  SUPPORT_TICKET_STATUSES,
+  canConfirmCompleted,
+  categoryLabel,
+  listCompanySupportTickets,
+  priorityLabel,
+  statusLabel,
+  statusStepIndex,
+  type SupportTicketRow,
+} from '../lib/support-tickets';
+import { Plus, X, Image as ImageIcon, CircleCheck, RefreshCw } from '@lucide/astro';
+
+const user = Astro.locals.user;
+if (!user) {
+  return Astro.redirect('/login');
+}
+
+const supabase = makeSupabaseClient(Astro.cookies);
+let tickets: SupportTicketRow[] = [];
+if (supabase) {
+  try {
+    tickets = await listCompanySupportTickets(supabase, user.companyId);
+  } catch (err) {
+    console.error('[support] failed to load tickets:', err);
+  }
+}
+
+const openCount = tickets.filter((t) => t.status === 'received' || t.status === 'todo' || t.status === 'in_progress').length;
+const doneCount = tickets.filter((t) => t.status === 'done').length;
+const completedCount = tickets.filter((t) => t.status === 'completed').length;
+
+const statusTextClass: Record<string, string> = {
+  received: 'text-[#5A6862]',
+  todo: 'text-[#0D382B]',
+  in_progress: 'text-[#9A4A08]',
+  done: 'text-[#0D382B]',
+  completed: 'text-[#166534]',
+};
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-KE', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+const inputClass =
+  'w-full px-4 py-2.5 rounded-xl border border-[#DCE0D7] focus:border-[#0D382B] focus:ring-2 focus:ring-[#0D382B]/10 outline-none text-sm text-[#17231E] bg-white';
+const labelClass = 'block text-xs font-bold uppercase tracking-wider text-[#5A6862] mb-1.5';
+---
+
+<DashboardLayout title="Makazi Support Tickets" currentPath="/support">
+  <div class="max-w-5xl mx-auto">
+    <!-- Page Header -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div>
+        <span class="text-xs font-bold tracking-wider text-[#5A6862] uppercase">
+          Codzure Support
+        </span>
+        <h1 class="text-3xl font-bold text-[#0D382B] tracking-tight mt-1">
+          Support Tickets
+        </h1>
+        <p class="text-sm text-[#5A6862] mt-1">
+          Report issues directly to Codzure Support, attach a screenshot, track progress to Done, and confirm completion once verified.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-3 self-start md:self-auto">
+        <a
+          href="/support"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0D382B] text-sm font-bold hover:bg-[#EAEDE7] cursor-pointer"
+        >
+          <RefreshCw class="w-4 h-4" />
+          <span>Refresh</span>
+        </a>
+        <button
+          type="button"
+          id="open-report-ticket-btn"
+          class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0D382B] text-white text-sm font-bold hover:bg-[#08221A] cursor-pointer"
+        >
+          <Plus class="w-4 h-4" />
+          <span>Report an issue</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Metrics -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white rounded-2xl p-5">
+        <p class="text-xs font-bold uppercase tracking-wider text-[#5A6862]">Open issues</p>
+        <p class="text-2xl font-bold text-[#0D382B] mt-1">{openCount}</p>
+      </div>
+      <div class="bg-white rounded-2xl p-5">
+        <p class="text-xs font-bold uppercase tracking-wider text-[#5A6862]">Ready for your review</p>
+        <p class="text-2xl font-bold text-[#0D382B] mt-1">{doneCount}</p>
+      </div>
+      <div class="bg-white rounded-2xl p-5">
+        <p class="text-xs font-bold uppercase tracking-wider text-[#5A6862]">Completed</p>
+        <p class="text-2xl font-bold text-[#166534] mt-1">{completedCount}</p>
+      </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="flex flex-wrap items-center gap-2 mb-6" role="tablist" aria-label="Filter support tickets">
+      <button type="button" data-filter="all" class="support-filter-btn px-4 py-2 rounded-xl text-sm font-bold bg-[#0D382B] text-white cursor-pointer">
+        All ({tickets.length})
+      </button>
+      <button type="button" data-filter="open" class="support-filter-btn px-4 py-2 rounded-xl text-sm font-normal bg-white text-[#5A6862] hover:text-[#0D382B] cursor-pointer">
+        Open ({openCount})
+      </button>
+      <button type="button" data-filter="done" class="support-filter-btn px-4 py-2 rounded-xl text-sm font-normal bg-white text-[#5A6862] hover:text-[#0D382B] cursor-pointer">
+        Ready for review ({doneCount})
+      </button>
+      <button type="button" data-filter="completed" class="support-filter-btn px-4 py-2 rounded-xl text-sm font-normal bg-white text-[#5A6862] hover:text-[#0D382B] cursor-pointer">
+        Completed ({completedCount})
+      </button>
+    </div>
+
+    <!-- Tickets List -->
+    <div id="support-ticket-list" class="space-y-4">
+      {tickets.length === 0 ? (
+        <div class="bg-white rounded-2xl p-8">
+          <h2 class="text-lg font-bold text-[#0D382B]">No support tickets yet</h2>
+          <p class="text-sm text-[#5A6862] mt-1">
+            When you report a bug or platform issue, it appears here with live status updates from Codzure Support.
+          </p>
+        </div>
+      ) : (
+        tickets.map((ticket) => {
+          const stepIndex = statusStepIndex(ticket.status);
+          const group =
+            ticket.status === 'done'
+              ? 'done'
+              : ticket.status === 'completed'
+                ? 'completed'
+                : 'open';
+          return (
+            <article
+              class="support-ticket-card bg-white rounded-2xl p-6"
+              data-ticket-id={ticket.id}
+              data-group={group}
+            >
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-[#5A6862] tabular-nums">
+                    {ticket.ticket_code} · {categoryLabel(ticket.category)} · {priorityLabel(ticket.priority)} priority
+                  </p>
+                  <h2 class="text-lg font-bold text-[#0D382B] mt-1 break-words">
+                    {ticket.title}
+                  </h2>
+                </div>
+                <span class={`text-sm font-bold shrink-0 ${statusTextClass[ticket.status] ?? 'text-[#0D382B]'}`}>
+                  {statusLabel(ticket.status)}
+                </span>
+              </div>
+
+              <p class="text-sm text-[#17231E] mt-3 whitespace-pre-line">
+                {ticket.description}
+              </p>
+
+              <!-- 5-Step Progress Track -->
+              <div class="mt-5">
+                <div class="grid grid-cols-5 gap-1.5">
+                  {SUPPORT_TICKET_STATUSES.map((_step, idx) => (
+                    <div
+                      class={`h-1.5 rounded ${
+                        idx <= stepIndex
+                          ? ticket.status === 'completed'
+                            ? 'bg-[#166534]'
+                            : 'bg-[#0D382B]'
+                          : 'bg-[#E3E6DF]'
+                      }`}
+                    ></div>
+                  ))}
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 mt-2 text-xs text-[#5A6862]">
+                  <span class="font-bold text-[#0D382B]">
+                    Step {stepIndex + 1} of {SUPPORT_TICKET_STATUSES.length}: {statusLabel(ticket.status)}
+                  </span>
+                  <span>Submitted {formatDate(ticket.created_at)} by {ticket.reporter_name}</span>
+                </div>
+              </div>
+
+              {ticket.attachment_url && (
+                <div class="mt-4">
+                  <a
+                    href={ticket.attachment_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-2 text-sm font-bold text-[#0D382B] hover:underline"
+                  >
+                    <ImageIcon class="w-4 h-4" />
+                    <span>View attached screenshot</span>
+                  </a>
+                </div>
+              )}
+
+              {ticket.resolution_note && (
+                <div class="mt-4 rounded-xl bg-[#F3F4F0] p-4">
+                  <p class="text-xs font-bold uppercase tracking-wider text-[#0D382B]">
+                    Update from Codzure Support
+                  </p>
+                  <p class="text-sm text-[#17231E] mt-1 whitespace-pre-line">
+                    {ticket.resolution_note}
+                  </p>
+                </div>
+              )}
+
+              {ticket.completed_at && (
+                <div class="mt-4 rounded-xl bg-[#EBF7EE] p-4">
+                  <p class="text-xs font-bold text-[#166534] flex items-center gap-1.5">
+                    <CircleCheck class="w-4 h-4" />
+                    <span>Marked completed on {formatDate(ticket.completed_at)}</span>
+                  </p>
+                  {ticket.reporter_feedback && (
+                    <p class="text-sm text-[#17231E] mt-1">{ticket.reporter_feedback}</p>
+                  )}
+                </div>
+              )}
+
+              {canConfirmCompleted(ticket.status) && (
+                <div class="mt-5 rounded-xl bg-[#F3F4F0] p-4">
+                  <p class="text-sm font-bold text-[#0D382B]">
+                    Ready for your review
+                  </p>
+                  <p class="text-sm text-[#5A6862] mt-1">
+                    Codzure Support marked this fix as Done. Verify it works, then mark the ticket as Completed.
+                  </p>
+                  <form class="confirm-complete-form mt-3 flex flex-col sm:flex-row gap-3" data-ticket-id={ticket.id}>
+                    <input
+                      type="text"
+                      name="feedback"
+                      maxlength="500"
+                      placeholder="Add an optional closing note"
+                      class={inputClass}
+                    />
+                    <button
+                      type="submit"
+                      class="shrink-0 px-5 py-2.5 rounded-xl bg-[#0D382B] text-white text-sm font-bold hover:bg-[#08221A] cursor-pointer"
+                    >
+                      Mark as completed
+                    </button>
+                  </form>
+                </div>
+              )}
+            </article>
+          );
+        })
+      )}
+    </div>
+  </div>
+
+  <!-- Report Issue Modal -->
+  <div
+    id="report-ticket-modal"
+    class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs items-center justify-center p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="report-ticket-modal-title"
+  >
+    <div class="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="flex items-center justify-between px-6 py-5">
+        <div>
+          <h2 id="report-ticket-modal-title" class="text-xl font-bold text-[#0D382B]">
+            Report an issue
+          </h2>
+          <p class="text-sm text-[#5A6862] mt-0.5">
+            Sent directly to Codzure Support with your company context attached.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="close-report-ticket-btn"
+          class="p-2 rounded-xl text-[#5A6862] hover:bg-[#F3F4F0] cursor-pointer"
+          aria-label="Close modal"
+        >
+          <X class="w-5 h-5" />
+        </button>
+      </div>
+
+      <form id="report-ticket-form" class="flex-1 min-h-0 overflow-y-auto px-6 pb-6 space-y-4">
+        <div id="report-ticket-error" class="hidden rounded-xl bg-[#FBE4E1] px-4 py-3 text-sm text-[#9B2C20]"></div>
+
+        <div>
+          <label for="ticket-title" class={labelClass}>Summary</label>
+          <input
+            id="ticket-title"
+            name="title"
+            type="text"
+            required
+            minlength="3"
+            maxlength="160"
+            placeholder="Summarize what went wrong"
+            class={inputClass}
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="ticket-category" class={labelClass}>Category</label>
+            <select id="ticket-category" name="category" class={inputClass}>
+              {SUPPORT_TICKET_CATEGORIES.map((item) => (
+                <option value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label for="ticket-priority" class={labelClass}>Urgency</label>
+            <select id="ticket-priority" name="priority" class={inputClass}>
+              {SUPPORT_TICKET_PRIORITIES.map((item) => (
+                <option value={item.value} selected={item.value === 'normal'}>{item.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="ticket-description" class={labelClass}>What happened</label>
+          <textarea
+            id="ticket-description"
+            name="description"
+            required
+            minlength="5"
+            maxlength="4000"
+            rows="4"
+            placeholder="Describe the issue and what you were doing before it happened"
+            class={inputClass}
+          ></textarea>
+        </div>
+
+        <div>
+          <label for="ticket-screenshot" class={labelClass}>Screenshot (optional)</label>
+          <input
+            id="ticket-screenshot"
+            name="screenshot"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            class="block w-full text-sm text-[#17231E] file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-[#F3F4F0] file:text-[#0D382B] hover:file:bg-[#E3E6DF]"
+          />
+          <div id="ticket-preview-wrap" class="hidden mt-3 flex items-center gap-3 rounded-xl bg-[#F3F4F0] p-3">
+            <img id="ticket-preview-img" src="" alt="Screenshot preview" class="h-14 w-14 rounded-lg object-cover" />
+            <span id="ticket-preview-name" class="text-sm text-[#17231E] truncate flex-1"></span>
+            <button type="button" id="ticket-preview-clear" class="text-sm font-bold text-[#9B2C20] cursor-pointer">
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            id="cancel-report-ticket-btn"
+            class="px-4 py-2.5 rounded-xl bg-[#F3F4F0] text-[#0D382B] text-sm font-bold hover:bg-[#E3E6DF] cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            id="submit-report-ticket-btn"
+            class="px-5 py-2.5 rounded-xl bg-[#0D382B] text-white text-sm font-bold hover:bg-[#08221A] cursor-pointer"
+          >
+            Submit issue
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function initSupportPage() {
+      const modal = document.getElementById('report-ticket-modal');
+      const openBtn = document.getElementById('open-report-ticket-btn');
+      const closeBtn = document.getElementById('close-report-ticket-btn');
+      const cancelBtn = document.getElementById('cancel-report-ticket-btn');
+      const form = document.getElementById('report-ticket-form') as HTMLFormElement | null;
+      const errorBox = document.getElementById('report-ticket-error');
+      const submitBtn = document.getElementById('submit-report-ticket-btn') as HTMLButtonElement | null;
+      const fileInput = document.getElementById('ticket-screenshot') as HTMLInputElement | null;
+      const previewWrap = document.getElementById('ticket-preview-wrap');
+      const previewImg = document.getElementById('ticket-preview-img') as HTMLImageElement | null;
+      const previewName = document.getElementById('ticket-preview-name');
+      const previewClear = document.getElementById('ticket-preview-clear');
+
+      if (!modal || !form || form.dataset.bound === 'true') return;
+      form.dataset.bound = 'true';
+
+      const setModalOpen = (open: boolean) => {
+        modal.classList.toggle('hidden', !open);
+        modal.classList.toggle('flex', open);
+        if (!open && errorBox) {
+          errorBox.classList.add('hidden');
+          errorBox.textContent = '';
+        }
+      };
+
+      openBtn?.addEventListener('click', () => setModalOpen(true));
+      closeBtn?.addEventListener('click', () => setModalOpen(false));
+      cancelBtn?.addEventListener('click', () => setModalOpen(false));
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) setModalOpen(false);
+      });
+
+      const clearPreview = () => {
+        if (fileInput) fileInput.value = '';
+        if (previewImg) previewImg.src = '';
+        if (previewName) previewName.textContent = '';
+        previewWrap?.classList.add('hidden');
+      };
+
+      fileInput?.addEventListener('change', () => {
+        const file = fileInput.files?.[0];
+        if (!file) {
+          clearPreview();
+          return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+          if (errorBox) {
+            errorBox.textContent = 'Screenshot must be smaller than 5 MB.';
+            errorBox.classList.remove('hidden');
+          }
+          clearPreview();
+          return;
+        }
+        if (previewImg) previewImg.src = URL.createObjectURL(file);
+        if (previewName) previewName.textContent = file.name;
+        previewWrap?.classList.remove('hidden');
+      });
+
+      previewClear?.addEventListener('click', clearPreview);
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!submitBtn) return;
+        if (errorBox) {
+          errorBox.classList.add('hidden');
+          errorBox.textContent = '';
+        }
+
+        const originalLabel = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting...';
+
+        try {
+          const data = new FormData(form);
+          data.set('screenContext', window.location.pathname);
+          const res = await fetch('/api/support-tickets', {
+            method: 'POST',
+            body: data,
+          });
+          const payload = await res.json();
+          if (!res.ok) {
+            throw new Error(payload?.error || 'Could not submit your ticket.');
+          }
+          window.location.reload();
+        } catch (err) {
+          if (errorBox) {
+            errorBox.textContent = err instanceof Error ? err.message : 'Could not submit your ticket.';
+            errorBox.classList.remove('hidden');
+          }
+          submitBtn.disabled = false;
+          submitBtn.textContent = originalLabel;
+        }
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('.support-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const filter = btn.dataset.filter || 'all';
+          document.querySelectorAll<HTMLButtonElement>('.support-filter-btn').forEach((other) => {
+            const active = other === btn;
+            other.classList.toggle('bg-[#0D382B]', active);
+            other.classList.toggle('text-white', active);
+            other.classList.toggle('font-bold', active);
+            other.classList.toggle('bg-white', !active);
+            other.classList.toggle('text-[#5A6862]', !active);
+            other.classList.toggle('font-normal', !active);
+          });
+          document.querySelectorAll<HTMLElement>('.support-ticket-card').forEach((card) => {
+            const show = filter === 'all' || card.dataset.group === filter;
+            card.classList.toggle('hidden', !show);
+          });
+        });
+      });
+
+      document.querySelectorAll<HTMLFormElement>('.confirm-complete-form').forEach((completeForm) => {
+        completeForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const ticketId = completeForm.dataset.ticketId;
+          const button = completeForm.querySelector('button[type="submit"]') as HTMLButtonElement | null;
+          const input = completeForm.querySelector('input[name="feedback"]') as HTMLInputElement | null;
+          if (!ticketId || !button) return;
+
+          button.disabled = true;
+          const originalLabel = button.textContent;
+          button.textContent = 'Confirming...';
+
+          try {
+            const res = await fetch('/api/support-tickets/complete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ticketId,
+                feedback: input?.value?.trim() || '',
+              }),
+            });
+            const payload = await res.json();
+            if (!res.ok) {
+              throw new Error(payload?.error || 'Could not confirm completion.');
+            }
+            window.location.reload();
+          } catch (err) {
+            alert(err instanceof Error ? err.message : 'Could not confirm completion.');
+            button.disabled = false;
+            button.textContent = originalLabel;
+          }
+        });
+      });
+    }
+
+    document.addEventListener('astro:page-load', initSupportPage);
+    if (document.readyState !== 'loading') initSupportPage();
+  </script>
+</DashboardLayout>

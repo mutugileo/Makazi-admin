@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { errorMessage } from '../../lib/errors';
 import { makeSupabaseClient } from '../../lib/supabase';
+import { notifyTenancy } from '../../lib/realtime';
 import { generateOneTimePassword, issueOneTimePassword, parseKenyanPhone, phoneSpellings } from '../../lib/tenant-auth';
 import { allowAction } from '../../lib/auth/rate-limit';
 
@@ -50,6 +51,17 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
         .eq('id', tenant.id);
       if (linkErr) throw linkErr;
     }
+
+    // Force-sign out any active app session for this tenant since their PIN changed.
+    const { data: activeTenancies } = await supabase
+      .from('tenancies')
+      .select('id')
+      .eq('company_id', user.companyId)
+      .eq('tenant_id', tenant.id)
+      .is('move_out', null);
+    await Promise.all(
+      (activeTenancies ?? []).map((t) => notifyTenancy(supabase, t.id, 'force_logout')),
+    );
 
     // The PIN reaches the tenant only when the manager chooses: copied into
     // WhatsApp/SMS, or sent to the app with /api/send-pin-notice.

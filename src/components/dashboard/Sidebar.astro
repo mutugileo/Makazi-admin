@@ -17,12 +17,14 @@ import {
   ExternalLink,
   Sparkles,
   PhoneCall,
-  DoorOpen
+  DoorOpen,
+  LifeBuoy
 } from '@lucide/astro';
 import { getPortfolio } from '../../data/portfolio';
 import { FEATURES } from '../../config/features';
 import { countPendingClaims } from '../../lib/payment-claims';
 import { countPendingVacationNotices } from '../../lib/vacation-notices';
+import { countReadyForReviewTickets } from '../../lib/support-tickets';
 import { makeSupabaseClient } from '../../lib/supabase';
 
 // This company's data only (the signed-in user's).
@@ -31,12 +33,14 @@ const { company, repairStats, stats, unreadThreadCount } = await getPortfolio(As
 // Payment messages & vacation notices waiting for review. Hints only: unreadable means no badge.
 let pendingClaimsCount = 0;
 let pendingNoticesCount = 0;
+let readyTicketsCount = 0;
 const claimsClient = makeSupabaseClient(Astro.cookies);
 if (claimsClient) {
   try {
-    [pendingClaimsCount, pendingNoticesCount] = await Promise.all([
+    [pendingClaimsCount, pendingNoticesCount, readyTicketsCount] = await Promise.all([
       countPendingClaims(claimsClient, Astro.locals.user!.companyId),
       countPendingVacationNotices(claimsClient, Astro.locals.user!.companyId),
+      countReadyForReviewTickets(claimsClient, Astro.locals.user!.companyId),
     ]);
   } catch (err) {
     console.error('[sidebar] badge counts not loaded:', err);
@@ -73,6 +77,7 @@ const navItems = [
   { name: 'Maintenance', href: '/maintenance', icon: Wrench, active: currentPath === '/maintenance', badge: openRepairsCount ? openRepairsCount.toString() : undefined, badgeType: 'neutral' },
   { name: 'Messages', href: '/messages', icon: MessageSquare, active: currentPath === '/messages', badge: unreadThreadCount ? unreadThreadCount.toString() : undefined, badgeType: 'neutral' },
   { name: 'Reports', href: '/reports', icon: BarChart2, active: currentPath === '/reports' },
+  { name: 'Support', href: '/support', icon: LifeBuoy, active: currentPath === '/support', badge: readyTicketsCount ? readyTicketsCount.toString() : undefined, badgeType: 'neutral' },
   { name: 'Settings', href: '/settings', icon: Settings, active: currentPath === '/settings' },
 ];
 function darkenColor(hexColor: string, factor = 0.2): string {

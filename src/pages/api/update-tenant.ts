@@ -155,6 +155,7 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
         name: name.trim(),
         phone: parsedPhone.intl,
         company_id: companyId,
+        ...(phoneChanged ? { credentials_updated_at: new Date().toISOString() } : {}),
       };
       const { error: authErr } = await supabase.auth.admin.updateUserById(
         authUserId,
@@ -233,7 +234,11 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     // 3. Clear live cache & broadcast realtime update
     clearLiveCache(companyId);
     markFresh(cookies);
-    await notifyTenancy(supabase, tenancyId, 'data_updated');
+    if (phoneChanged) {
+      await notifyTenancy(supabase, tenancyId, 'force_logout');
+    } else {
+      await notifyTenancy(supabase, tenancyId, 'data_updated');
+    }
     await notifyCompany(supabase, companyId, 'data_updated');
 
     return json({ ok: true, message: 'Tenant details successfully updated.' });

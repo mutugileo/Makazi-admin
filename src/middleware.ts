@@ -25,8 +25,15 @@ const CONTENT_SECURITY_POLICY = [
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 // API routes that change nothing a suspension covers: the assistant only
-// reads, typing is a realtime ping, mark-read stamps messages as seen.
-const READ_ONLY_ALLOWED = new Set(['/api/assistant', '/api/typing', '/api/mark-read']);
+// reads, typing is a realtime ping, mark-read stamps messages as seen, and
+// support tickets must always remain reachable even on a suspended account.
+const READ_ONLY_ALLOWED = new Set([
+  '/api/assistant',
+  '/api/typing',
+  '/api/mark-read',
+  '/api/support-tickets',
+  '/api/support-tickets/complete',
+]);
 
 const jsonError = (error: string, status: number) =>
   new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json' } });

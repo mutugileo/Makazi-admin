@@ -127,6 +127,7 @@ export async function issueOneTimePassword(
     company_id: opts.companyId,
     is_temporary: isTemporary,
     pin_expires_at: isTemporary ? expiresAt : null,
+    credentials_updated_at: new Date().toISOString(),
   };
   let userId =
     opts.knownUserId ?? (opts.knownAbsent ? null : await findAuthUserIdByEmail(supabase, opts.phone.authEmail));
