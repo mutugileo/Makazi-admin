@@ -5,6 +5,7 @@ import Header from '../components/dashboard/Header.astro';
 import OnboardTenantModal from '../components/dashboard/OnboardTenantModal.astro';
 import SendRemindersModal from '../components/dashboard/SendRemindersModal.astro';
 import ReceiptModal from '../components/dashboard/ReceiptModal.astro';
+import ReversePaymentModal from '../components/dashboard/ReversePaymentModal.astro';
 import CommandPaletteModal from '../components/dashboard/CommandPaletteModal.astro';
 import TenantAppModal from '../components/dashboard/TenantAppModal.astro';
 import MakaziAssistantModal from '../components/dashboard/MakaziAssistantModal.astro';
@@ -203,6 +204,7 @@ const pageSlide = {
       <OnboardTenantModal />
       <SendRemindersModal />
       <ReceiptModal />
+      <ReversePaymentModal />
       <CommandPaletteModal />
       <TenantAppModal />
       <MakaziAssistantModal />
@@ -562,6 +564,19 @@ const pageSlide = {
             if (refEl) refEl.textContent = ref;
             if (dateEl) dateEl.textContent = `${date}, ${time}`;
             if (forEl) forEl.textContent = forText;
+
+            const reverseFromReceiptBtn = document.getElementById('reverse-from-receipt-btn') as HTMLElement | null;
+            if (reverseFromReceiptBtn) {
+              reverseFromReceiptBtn.dataset.id = id;
+              reverseFromReceiptBtn.dataset.tenant = tenant;
+              reverseFromReceiptBtn.dataset.unit = unit;
+              reverseFromReceiptBtn.dataset.property = prop;
+              reverseFromReceiptBtn.dataset.method = method;
+              reverseFromReceiptBtn.dataset.amount = String(amount);
+              reverseFromReceiptBtn.dataset.date = date;
+              reverseFromReceiptBtn.dataset.time = time;
+              reverseFromReceiptBtn.dataset.ref = ref;
+            }
 
             showModal('receipt-modal');
           };

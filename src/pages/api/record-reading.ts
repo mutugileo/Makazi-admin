@@ -56,19 +56,37 @@ export const POST: APIRoute = async ({ request, locals, cookies }) => {
     }
 
     // A meter only counts up: each reading must sit between its neighbours.
-    const { data: existing, error: existingError } = await supabase
-      .from('meter_readings')
-      .select('unit_id, month, value')
-      .eq('company_id', companyId)
-      .in('unit_id', unitIds);
+    const [{ data: existing, error: existingError }, { data: activeTenancies, error: tenancyError }] = await Promise.all([
+      supabase
+        .from('meter_readings')
+        .select('unit_id, month, value')
+        .eq('company_id', companyId)
+        .in('unit_id', unitIds),
+      supabase
+        .from('tenancies')
+        .select('unit_id, move_in, opening_reading')
+        .eq('company_id', companyId)
+        .is('move_out', null)
+        .in('unit_id', unitIds),
+    ]);
     if (existingError) throw existingError;
+    if (tenancyError) throw tenancyError;
+
+    const activeByUnit = new Map((activeTenancies ?? []).map((t) => [t.unit_id, t]));
     for (const r of readings) {
-      const others = (existing ?? []).filter((e) => e.unit_id === r.unitId && e.month !== r.month);
+      const active = activeByUnit.get(r.unitId);
+      const since = active ? cycleOf(active.move_in) : null;
+      const others = (existing ?? []).filter(
+        (e) => e.unit_id === r.unitId && e.month !== r.month && (!since || e.month >= since),
+      );
       const before = others.filter((e) => e.month < r.month).sort((a, b) => b.month.localeCompare(a.month))[0];
       const after = others.filter((e) => e.month > r.month).sort((a, b) => a.month.localeCompare(b.month))[0];
       const value = Number(r.value);
       if (before && value < before.value) {
         return json({ error: `A reading of ${value} is below the last one (${before.value}). Check the meter and try again.` }, 400);
+      }
+      if (!before && active?.opening_reading !== null && active?.opening_reading !== undefined && value < active.opening_reading) {
+        return json({ error: `A reading of ${value} is below the opening reading (${active.opening_reading}). Check the meter and try again.` }, 400);
       }
       if (after && value > after.value) {
         return json({ error: `A reading of ${value} is above the next saved one (${after.value}). Check the meter and try again.` }, 400);

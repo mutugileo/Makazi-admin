@@ -525,17 +525,26 @@ function buildPortfolio(companyId: string, baseSeed: Seed) {
         a.view.unit.label.localeCompare(b.view.unit.label, undefined, { numeric: true }),
     );
 
-  /** The first tenancy recorded per unit (what a find over seed.tenancies returned). */
-  const firstTenancyByUnit = new Map<string, Tenancy>();
-  for (const t of seed.tenancies) if (!firstTenancyByUnit.has(t.unitId)) firstTenancyByUnit.set(t.unitId, t);
+  /** Active tenancy on a unit, or its latest tenancy when vacant. */
+  const relevantTenancyByUnit = new Map<string, Tenancy>();
+  for (const t of seed.tenancies) {
+    const prev = relevantTenancyByUnit.get(t.unitId);
+    if (!prev || t.moveOut === null || (prev.moveOut !== null && t.moveIn >= prev.moveIn)) {
+      relevantTenancyByUnit.set(t.unitId, t);
+    }
+  }
 
-  /** The latest meter reading per unit, for the readings form. */
-  function lastReading(unitId: string): { month: Month; value: number } {
+  /** The latest meter reading per unit (or strictly before `beforeMonth` when given). */
+  function lastReading(unitId: string, beforeMonth?: Month): { month: Month; value: number } {
+    const t = relevantTenancyByUnit.get(unitId);
+    const since = t && t.moveOut === null ? cycleOf(t.moveIn) : null;
+    const upper = beforeMonth ?? addMonths(currentMonth, 1);
     const readings = seed.meterReadings[unitId] ?? {};
-    const months = Object.keys(readings).sort();
+    const months = Object.keys(readings)
+      .filter((m) => m < upper && (!since || m >= since))
+      .sort();
     const month = months.pop();
     if (!month) {
-      const t = firstTenancyByUnit.get(unitId);
       return { month: t ? cycleOf(t.moveIn) : currentMonth, value: t?.openingReading ?? 0 };
     }
     return { month, value: readings[month] };

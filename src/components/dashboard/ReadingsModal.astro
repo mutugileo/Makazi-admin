@@ -3,21 +3,27 @@ import { X, Gauge } from '@lucide/astro';
 import { getPortfolio, addMonthsLabel, addMonths, monthLabel } from '../../data/portfolio';
 
 // This company's data only (the signed-in user's).
-const { activeTenancies, lastReading, currentMonth } = await getPortfolio(Astro.locals.user!.companyId, Astro.cookies);
-
-const rows = activeTenancies
-  .map((t) => ({ view: t, last: lastReading(t.unit.id) }))
-  .sort(
-    (a, b) =>
-      a.view.property.name.localeCompare(b.view.property.name) ||
-      a.view.unit.label.localeCompare(b.view.unit.label, undefined, { numeric: true }),
-  );
+const { activeTenancies, lastReading, currentMonth, seed } = await getPortfolio(Astro.locals.user!.companyId, Astro.cookies);
 
 // Billing cycle the reading is for: this cycle by default, or the one before
 // for a reading taken late. Future cycles can't be billed yet.
 const previousMonthCode = addMonths(currentMonth, -1);
 const previousMonth = addMonthsLabel(currentMonth, -1);
 const currentMonthLbl = monthLabel(currentMonth);
+
+const rows = activeTenancies
+  .map((t) => ({
+    view: t,
+    lastCurrent: lastReading(t.unit.id, currentMonth).value,
+    lastPrev: lastReading(t.unit.id, previousMonthCode).value,
+    savedCurrent: seed.meterReadings[t.unit.id]?.[currentMonth],
+    savedPrev: seed.meterReadings[t.unit.id]?.[previousMonthCode],
+  }))
+  .sort(
+    (a, b) =>
+      a.view.property.name.localeCompare(b.view.property.name) ||
+      a.view.unit.label.localeCompare(b.view.unit.label, undefined, { numeric: true }),
+  );
 ---
 
 <div 
@@ -70,21 +76,38 @@ const currentMonthLbl = monthLabel(currentMonth);
               </td>
             </tr>
           )}
-          {rows.map(({ view, last }) => (
-            <tr class="reading-row" data-unit-id={view.unit.id} data-month={currentMonth} data-last={last.value} data-rate={view.property.waterRate}>
+          {rows.map(({ view, lastCurrent, lastPrev, savedCurrent, savedPrev }) => (
+            <tr
+              class="reading-row"
+              data-unit-id={view.unit.id}
+              data-month={currentMonth}
+              data-last={lastCurrent}
+              data-last-current={lastCurrent}
+              data-last-prev={lastPrev}
+              data-saved-current={savedCurrent !== undefined ? String(savedCurrent) : ''}
+              data-saved-prev={savedPrev !== undefined ? String(savedPrev) : ''}
+              data-rate={view.property.waterRate}
+            >
               <td class="py-2.5 px-6">
                 <span class="font-semibold text-[#0D382B]">{view.unit.label}</span>
                 <span class="text-[#69847A]"> · {view.property.name}</span>
                 <span class="block text-[11px] text-[#69847A]">{view.tenant.name}</span>
               </td>
-              <td class="py-2.5 px-3 text-right text-[#69847A]">{last.value.toLocaleString('en-KE')}</td>
+              <td class="py-2.5 px-3 text-right last-cell text-[#69847A]">{lastCurrent.toLocaleString('en-KE')}</td>
               <td class="py-2.5 px-3">
-                <input type="number" min={last.value} step="1" inputmode="numeric" aria-label={`New reading for ${view.unit.label}`}
-                  class="reading-input w-28 px-3 py-1.5 rounded-lg border border-[#DCE0D7] focus:border-[#0D382B] outline-none text-sm" />
+                <input
+                  type="number"
+                  min={lastCurrent}
+                  step="1"
+                  inputmode="numeric"
+                  placeholder={savedCurrent !== undefined ? `Saved: ${savedCurrent}` : undefined}
+                  aria-label={`New reading for ${view.unit.label}`}
+                  class="reading-input w-28 px-3 py-1.5 rounded-lg border border-[#DCE0D7] focus:border-[#0D382B] outline-none text-sm placeholder:text-[11px] placeholder:text-[#69847A]"
+                />
               </td>
-              <td class="py-2.5 px-3 text-right units-cell text-[#69847A]">—</td>
+              <td class="py-2.5 px-3 text-right units-cell text-[#69847A]">-</td>
               <td class="py-2.5 px-3 text-right text-[#69847A] whitespace-nowrap">KES {view.property.waterRate}/unit</td>
-              <td class="py-2.5 px-6 text-right water-cell font-semibold text-[#0D382B]">—</td>
+              <td class="py-2.5 px-6 text-right water-cell font-semibold text-[#0D382B]">-</td>
             </tr>
           ))}
         </tbody>
@@ -161,10 +184,22 @@ const currentMonthLbl = monthLabel(currentMonth);
 
     const monthSelect = document.getElementById('readings-month-select') as HTMLSelectElement | null;
     if (monthSelect) {
+      const currentCode = monthSelect.options[0]?.value ?? '';
       monthSelect.onchange = () => {
         const selectedMonth = monthSelect.value;
+        const isCurrent = selectedMonth === currentCode;
         modal!.querySelectorAll<HTMLTableRowElement>('.reading-row').forEach((row) => {
           row.dataset.month = selectedMonth;
+          const nextLast = Number(isCurrent ? row.dataset.lastCurrent : row.dataset.lastPrev);
+          const nextSaved = (isCurrent ? row.dataset.savedCurrent : row.dataset.savedPrev) ?? '';
+          row.dataset.last = String(nextLast);
+          const lastCell = row.querySelector('.last-cell');
+          if (lastCell) lastCell.textContent = nextLast.toLocaleString('en-KE');
+          const input = row.querySelector<HTMLInputElement>('.reading-input');
+          if (input) {
+            input.min = String(nextLast);
+            input.placeholder = nextSaved ? `Saved: ${nextSaved}` : '';
+          }
         });
         recalc();
       };

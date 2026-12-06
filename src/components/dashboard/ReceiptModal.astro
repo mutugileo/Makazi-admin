@@ -1,9 +1,10 @@
 ---
-import { X, Download, Printer } from '@lucide/astro';
+import { X, Download, Printer, RotateCcw } from '@lucide/astro';
 import { getPortfolio } from '../../data/portfolio';
 
 // This company's data only (the signed-in user's).
 const { company } = await getPortfolio(Astro.locals.user!.companyId, Astro.cookies);
+const isOwner = Astro.locals.user?.role === 'owner';
 ---
 
 <!-- Filled in when a receipt is opened; no sample data, so nothing from one
@@ -72,23 +73,37 @@ const { company } = await getPortfolio(Astro.locals.user!.companyId, Astro.cooki
       </dl>
 
       <!-- Action Buttons -->
-      <div class="pt-4 flex items-center justify-end gap-3 border-t border-[#F0F2EE]">
-        <button 
-          type="button" 
-          onclick="window.print()"
-          class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-[#DCE0D7] text-[#17231E] hover:bg-[#F4F5F1] transition-colors cursor-pointer"
-        >
-          <Printer class="w-4 h-4" />
-          <span>Print</span>
-        </button>
-        <button 
-          type="button" 
-          id="download-receipt-btn"
-          class="flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0D382B] text-white hover:bg-[#154637] transition-all cursor-pointer shadow-sm"
-        >
-          <Download class="w-4 h-4" />
-          <span>Download PDF</span>
-        </button>
+      <div class="pt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0F2EE]">
+        <div>
+          {isOwner && (
+            <button
+              type="button"
+              id="reverse-from-receipt-btn"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+            >
+              <RotateCcw class="w-3.5 h-3.5" />
+              <span>Reverse</span>
+            </button>
+          )}
+        </div>
+        <div class="flex items-center gap-2.5 ml-auto">
+          <button 
+            type="button" 
+            onclick="window.print()"
+            class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium border border-[#DCE0D7] text-[#17231E] hover:bg-[#F4F5F1] transition-colors cursor-pointer"
+          >
+            <Printer class="w-4 h-4" />
+            <span>Print</span>
+          </button>
+          <button 
+            type="button" 
+            id="download-receipt-btn"
+            class="flex items-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0D382B] text-white hover:bg-[#154637] transition-all cursor-pointer shadow-sm"
+          >
+            <Download class="w-4 h-4" />
+            <span>Download PDF</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

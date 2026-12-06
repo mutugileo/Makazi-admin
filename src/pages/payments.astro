@@ -4,10 +4,11 @@ import { getPortfolio, formatDate, formatKes } from '../data/portfolio';
 import { paymentMethodLabel } from '../lib/billing';
 import { fetchPendingClaims, type PaymentClaim } from '../lib/payment-claims';
 import { makeSupabaseClient } from '../lib/supabase';
-import { Plus, X, CreditCard, Check, AlertCircle, Search, MessageSquareText } from '@lucide/astro';
+import { Plus, X, CreditCard, Check, AlertCircle, Search, MessageSquareText, RotateCcw } from '@lucide/astro';
 
 // This company's data only (the signed-in user's).
 const companyId = Astro.locals.user!.companyId;
+const isOwner = Astro.locals.user?.role === 'owner';
 const { payments, portfolioSummary, currentPeriod, activeTenancies } = await getPortfolio(companyId, Astro.cookies);
 
 // Nairobi date & time defaults
@@ -254,22 +255,43 @@ const nairobiStamp = (iso: string) => {
                     {formatKes(payment.amount)}
                   </td>
                   <td class="py-3.5 px-4 lg:px-6 text-right sticky right-0 bg-white/95 backdrop-blur-xs group-hover:bg-[#F8F9F6] shadow-[-6px_0_12px_-4px_rgba(0,0,0,0.05)] transition-colors">
-                    <button 
-                      type="button"
-                      class="payment-row px-3.5 py-1.5 rounded-full border border-[#E3E6DF] hover:border-[#0D382B] text-xs font-semibold text-[#0D382B] bg-[#F8F9F6] hover:bg-white transition-colors cursor-pointer shadow-xs whitespace-nowrap"
-                      data-id={payment.receiptNumber}
-                      data-tenant={view.tenant.name}
-                      data-unit={view.unit.label}
-                      data-property={view.property.name}
-                      data-method={paymentMethodLabel(payment)}
-                      data-amount={payment.amount}
-                      data-date={dateLabel}
-                      data-time={payment.time}
-                      data-ref={payment.reference}
-                      data-for={forDescription}
-                    >
-                      Receipt
-                    </button>
+                    <div class="inline-flex items-center justify-end gap-1.5">
+                      <button 
+                        type="button"
+                        class="payment-row px-3.5 py-1.5 rounded-full border border-[#E3E6DF] hover:border-[#0D382B] text-xs font-semibold text-[#0D382B] bg-[#F8F9F6] hover:bg-white transition-colors cursor-pointer shadow-xs whitespace-nowrap"
+                        data-id={payment.receiptNumber}
+                        data-tenant={view.tenant.name}
+                        data-unit={view.unit.label}
+                        data-property={view.property.name}
+                        data-method={paymentMethodLabel(payment)}
+                        data-amount={payment.amount}
+                        data-date={dateLabel}
+                        data-time={payment.time}
+                        data-ref={payment.reference}
+                        data-for={forDescription}
+                      >
+                        Receipt
+                      </button>
+                      {isOwner && (
+                        <button
+                          type="button"
+                          class="reverse-payment-btn p-1.5 rounded-full text-[#69847A] hover:text-[#991B1B] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                          title="Reverse or delete payment"
+                          aria-label={`Reverse payment ${payment.receiptNumber}`}
+                          data-id={payment.receiptNumber}
+                          data-tenant={view.tenant.name}
+                          data-unit={view.unit.label}
+                          data-property={view.property.name}
+                          data-method={paymentMethodLabel(payment)}
+                          data-amount={payment.amount}
+                          data-date={dateLabel}
+                          data-time={payment.time}
+                          data-ref={payment.reference}
+                        >
+                          <RotateCcw class="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
